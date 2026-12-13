@@ -1,8 +1,8 @@
 import os
+import uuid
 import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.api.v1.router import api_router
@@ -24,15 +24,17 @@ def create_application() -> FastAPI:
     # CORS Middleware
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.ALLOWED_ORIGINS,
+        allow_origins=[origin.strip() for origin in os.getenv("ALLOWED_ORIGINS", "").split(",") if origin.strip()],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-    # Static file serving for uploaded package scans
-    os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-    app.mount(f"/{settings.UPLOAD_DIR}", StaticFiles(directory=settings.UPLOAD_DIR), name=settings.UPLOAD_DIR)
+    @app.middleware("http")
+    async def identify_request(request, call_next):
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = uuid.uuid4().hex
+        return response
 
     # Register API Routers
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)

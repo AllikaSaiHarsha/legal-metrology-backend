@@ -1,5 +1,8 @@
 # Legal Metrology Vision Backend API 🧠⚡
 
+See the [Rounds worker guide](docs/rounds-worker.md) for the supported API, environment and separate worker process.
+
+
 [![Backend CI](https://github.com/AllikaSaiHarsha/legal-metrology-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/AllikaSaiHarsha/legal-metrology-backend/actions/workflows/ci.yml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Google Gemini](https://img.shields.io/badge/Google_Gemini-4285F4?style=flat-square&logo=google&logoColor=white)](https://ai.google.dev)
