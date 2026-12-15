@@ -33,3 +33,19 @@ jobs:
       - name: Run Pytest test suite
         run: |
           pytest -v
+
+  container-check:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/rounds-redesign'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the sandbox image locally on the runner
+        run: docker build -t rounds-vision:check .
+      - name: Verify container startup without publishing an image
+        run: |
+          docker run -d --name rounds-check -p 127.0.0.1:7860:7860 \
+            -e ROUNDS_EMBEDDED_WORKER=1 -e ROUNDS_WEB_ORIGIN=http://127.0.0.1:3000 -e ROUNDS_SERVICE_TOKEN=local-ci-only rounds-vision:check
+          trap 'docker logs rounds-check; docker stop rounds-check' EXIT
+          curl --silent --show-error --fail --retry 12 --retry-delay 2 --retry-connrefused \
+            http://127.0.0.1:7860/api/v1/health -o /dev/null
