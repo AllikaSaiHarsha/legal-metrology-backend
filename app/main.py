@@ -9,7 +9,7 @@ from app.api.v1.endpoints.analyze import authorize
 from app.worker import Worker
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.config import settings
+from app.core.config import get_api_keys, settings, web_origin
 from app.api.v1.router import api_router
 from app.schemas.compliance import RootResponse
 
@@ -17,8 +17,22 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+def validate_production():
+    if os.getenv("ROUNDS_ENV") != "production":
+        return
+    token = os.getenv("ROUNDS_SERVICE_TOKEN", "")
+    if len(token) < 32 or not token.isascii() or any(c.isspace() or c in "<>" for c in token):
+        raise ValueError("Set a private shared service token")
+    web_origin()
+    if os.getenv("ROUNDS_EMBEDDED_WORKER") != "1" or os.getenv("ROUNDS_LEGACY_ANALYZE") != "0":
+        raise ValueError("Enable only the embedded authenticated analysis worker")
+    if not get_api_keys():
+        raise ValueError("Set a Gemini key for private analysis")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_production()
     worker = Worker(embedded=True) if os.getenv("ROUNDS_EMBEDDED_WORKER") == "1" else None
     app.state.worker = worker
     if worker:

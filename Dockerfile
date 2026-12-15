@@ -6,4 +6,5 @@ COPY app ./app
 COPY main.py .
 USER 10001
 EXPOSE 7860
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]
+ENV HOST=0.0.0.0 PORT=7860
+CMD ["sh", "-c", "exec uvicorn main:app --host \"$HOST\" --port \"$PORT\""]

@@ -1,16 +1,16 @@
 from threading import Event
-from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from app.main import create_application
+from app.main import create_application, validate_production
 from app.worker import Worker
 
 
 @pytest.fixture(autouse=True)
 def config(monkeypatch):
+    monkeypatch.delenv("ROUNDS_ENV", raising=False)
     monkeypatch.setenv("ROUNDS_WEB_ORIGIN", "http://web:3000")
     monkeypatch.setenv("ROUNDS_SERVICE_TOKEN", "test-token")
     monkeypatch.delenv("ROUNDS_EMBEDDED_WORKER", raising=False)
@@ -100,3 +100,40 @@ def test_invalid_interval_rejected(monkeypatch):
     monkeypatch.setenv("ROUNDS_WORKER_SWEEP_SECONDS", "0")
     with pytest.raises(ValueError):
         Worker(embedded=True)
+
+
+def test_production_requires_private_services_and_real_configuration(monkeypatch):
+    monkeypatch.setenv("ROUNDS_ENV", "production")
+    monkeypatch.setenv("ROUNDS_EMBEDDED_WORKER", "1")
+    monkeypatch.setenv("ROUNDS_LEGACY_ANALYZE", "0")
+    monkeypatch.setenv("ROUNDS_SERVICE_TOKEN", "a" * 48)
+    monkeypatch.setattr("app.main.get_api_keys", lambda: ["test-only"])
+    validate_production()
+    for key, value in [("ROUNDS_WEB_ORIGIN", "https://old.example.invalid"),
+                       ("ROUNDS_EMBEDDED_WORKER", "0"), ("ROUNDS_LEGACY_ANALYZE", "1"),
+                       ("ROUNDS_SERVICE_TOKEN", "short")]:
+        with monkeypatch.context() as scope:
+            scope.setenv(key, value)
+            with pytest.raises(ValueError):
+                validate_production()
+    monkeypatch.setattr("app.main.get_api_keys", lambda: [])
+    with pytest.raises(ValueError):
+        validate_production()
+
+
+@pytest.mark.parametrize("origin", ["http://dashboard:3434", "http://rounds.internal:8080/",
+                                    "https://rounds.private-net.ts.net"])
+def test_worker_resolves_private_origin(monkeypatch, origin):
+    monkeypatch.setenv("ROUNDS_ENV", "production")
+    monkeypatch.setenv("ROUNDS_WEB_ORIGIN", origin)
+    assert Worker().api == origin.rstrip("/") + "/api/v2/jobs"
+
+
+@pytest.mark.parametrize("origin", ["", "http://localhost:8080", "http://user:pass@private:8080",
+                                    "http://api:70000", "https://api.bad.org", "http://api/path",
+                                    "http://api?secret=1", "http://old.onrender.com"])
+def test_worker_rejects_untrusted_origin(monkeypatch, origin):
+    monkeypatch.setenv("ROUNDS_ENV", "production")
+    monkeypatch.setenv("ROUNDS_WEB_ORIGIN", origin)
+    with pytest.raises(ValueError, match="ROUNDS_WEB_ORIGIN"):
+        Worker()

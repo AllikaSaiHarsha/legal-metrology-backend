@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 import httpx
 
+from app.core.config import web_origin
 from app.services.assessment import assess
 from app.services.panel import analyze_panel, MAX_BYTES
 
@@ -42,9 +43,9 @@ class Worker:
     """An event is only a hint. The web API holds all durable queue state."""
 
     def __init__(self, *, embedded=False):
-        self.api = os.environ["ROUNDS_WEB_ORIGIN"].rstrip("/") + "/api/v2/jobs"
+        self.api = web_origin() + "/api/v2/jobs"
         self.token = os.environ["ROUNDS_SERVICE_TOKEN"]
-        if not self.token or not self.api.startswith(("http://", "https://")):
+        if not self.token:
             raise ValueError("Set ROUNDS_WEB_ORIGIN and ROUNDS_SERVICE_TOKEN")
         self.sweep = int(os.getenv("ROUNDS_WORKER_SWEEP_SECONDS", "3600"))
         if not 5 <= self.sweep <= 86400:

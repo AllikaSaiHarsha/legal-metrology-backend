@@ -1,4 +1,6 @@
 import os
+import re
+from urllib.parse import urlsplit
 from typing import List
 from dotenv import load_dotenv
 
@@ -36,3 +38,22 @@ def get_api_keys() -> List[str]:
     raw = os.getenv("GEMINI_API_KEYS") or os.getenv("GEMINI_API_KEY") or ""
     keys = [k.strip() for k in raw.replace("\n", ",").split(",") if k.strip()]
     return keys
+
+
+def web_origin():
+    """Resolve the web service once for both worker modes, without leaking the token."""
+    raw = os.getenv("ROUNDS_WEB_ORIGIN", "").strip().removesuffix("/")
+    try:
+        url = urlsplit(raw)
+        host = url.hostname or ""
+        port = url.port
+        if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::[0-9]+)?", raw) or not host or port == 0:
+            raise ValueError
+        if os.getenv("ROUNDS_ENV") == "production":
+            private = re.fullmatch(r"[a-z][a-z0-9-]*(?:\.internal|\.svc\.cluster\.local)?", host)
+            tailnet = url.scheme == "https" and re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net", host)
+            if host == "localhost" or not (private or tailnet):
+                raise ValueError
+    except ValueError:
+        raise ValueError("Set ROUNDS_WEB_ORIGIN to a private web origin without a path or credentials") from None
+    return raw
