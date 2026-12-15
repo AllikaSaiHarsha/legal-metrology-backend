@@ -122,7 +122,7 @@ def test_production_requires_private_services_and_real_configuration(monkeypatch
 
 
 @pytest.mark.parametrize("origin", ["http://dashboard:3434", "http://rounds.internal:8080/",
-                                    "https://rounds.private-net.ts.net"])
+                                    "https://dashboard.svc.cluster.local"])
 def test_worker_resolves_private_origin(monkeypatch, origin):
     monkeypatch.setenv("ROUNDS_ENV", "production")
     monkeypatch.setenv("ROUNDS_WEB_ORIGIN", origin)

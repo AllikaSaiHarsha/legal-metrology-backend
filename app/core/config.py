@@ -51,8 +51,7 @@ def web_origin():
             raise ValueError
         if os.getenv("ROUNDS_ENV") == "production":
             private = re.fullmatch(r"[a-z][a-z0-9-]*(?:\.internal|\.svc\.cluster\.local)?", host)
-            tailnet = url.scheme == "https" and re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net", host)
-            if host == "localhost" or not (private or tailnet):
+            if host == "localhost" or not private:
                 raise ValueError
     except ValueError:
         raise ValueError("Set ROUNDS_WEB_ORIGIN to a private web origin without a path or credentials") from None

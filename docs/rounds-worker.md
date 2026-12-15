@@ -39,4 +39,4 @@ Use [northflank-vision.env.example](../northflank-vision.env.example) for the pr
 
 ## Private Oracle deployment
 
-Use the same container with `HOST` and `PORT` as needed. The web container receives `ROUNDS_VISION_ORIGIN`. The vision container receives the reverse `ROUNDS_WEB_ORIGIN`. Both are private origins without an API path. Docker DNS service names, internal names and HTTPS Tailscale device names are supported. The worker sends the shared token only on queue requests. Never publish the worker port on the public internet. The app connects only to the authenticated web origin and short-lived signed uploads.
+Use the same container with `HOST` and `PORT` as needed. The web container receives `ROUNDS_VISION_ORIGIN`. The vision container receives the reverse `ROUNDS_WEB_ORIGIN`. Both are private origins without an API path. Use Docker DNS service names or internal names. The public HTTPS gateway forwards officer requests to web and never publishes the worker API. The worker sends the shared token only on queue requests. Never publish the worker port on the public internet. The app connects only to the authenticated web origin and short-lived signed uploads.
