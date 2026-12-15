@@ -137,3 +137,19 @@ def test_worker_rejects_untrusted_origin(monkeypatch, origin):
     monkeypatch.setenv("ROUNDS_WEB_ORIGIN", origin)
     with pytest.raises(ValueError, match="ROUNDS_WEB_ORIGIN"):
         Worker()
+
+
+def test_single_container_uses_only_loopback_and_one_panel(monkeypatch):
+    monkeypatch.setenv("ROUNDS_ENV", "production")
+    monkeypatch.setenv("ROUNDS_WEB_ORIGIN", "http://127.0.0.1:10000")
+    with pytest.raises(ValueError):
+        Worker()
+    monkeypatch.setenv("ROUNDS_SINGLE_CONTAINER", "1")
+    worker = Worker(embedded=True)
+    assert worker.api == "http://127.0.0.1:10000/api/v2/jobs"
+    assert worker.concurrency == 1
+    for origin in ("http://web:3000", "http://127.0.0.1", "https://test.onrender.com",
+                   "http://localhost:7860", "http://127.0.0.1:3000/path"):
+        monkeypatch.setenv("ROUNDS_WEB_ORIGIN", origin)
+        with pytest.raises(ValueError):
+            Worker()

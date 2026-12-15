@@ -40,3 +40,14 @@ Use [northflank-vision.env.example](../northflank-vision.env.example) for the pr
 ## Private Oracle deployment
 
 Use the same container with `HOST` and `PORT` as needed. The web container receives `ROUNDS_VISION_ORIGIN`. The vision container receives the reverse `ROUNDS_WEB_ORIGIN`. Both are private origins without an API path. Use Docker DNS service names or internal names. The public HTTPS gateway forwards officer requests to web and never publishes the worker API. The worker sends the shared token only on queue requests. Never publish the worker port on the public internet. The app connects only to the authenticated web origin and short-lived signed uploads.
+
+## Render Free with the web process
+
+The web repository's Render image pins this worker and starts Uvicorn on loopback only.
+With `ROUNDS_SINGLE_CONTAINER=1` and production checks enabled, the worker accepts
+only an HTTP web origin on 127.0.0.1 with an explicit port and processes one panel at
+a time. The regular two-service configuration continues to use private DNS.
+Use the [web setup guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/codex/rounds-redesign/docs/render-supabase.md).
+The free instance can sleep. New requests restart the process and the startup
+queue check resumes pending work or waits for orphaned leases to expire.
+No keep-alive service or separate paid worker is required.

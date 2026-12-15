@@ -50,6 +50,8 @@ class Worker:
         self.sweep = int(os.getenv("ROUNDS_WORKER_SWEEP_SECONDS", "3600"))
         if not 5 <= self.sweep <= 86400:
             raise ValueError("ROUNDS_WORKER_SWEEP_SECONDS must be between 5 and 86400")
+        # Single-container hosts share their memory budget with Next.js.
+        self.concurrency = 1 if os.getenv("ROUNDS_SINGLE_CONTAINER") == "1" else 2
         self.embedded = embedded
         self.worker_id = str(uuid4())
         self.wake = Event()
@@ -83,7 +85,7 @@ class Worker:
 
     def run(self):
         logging.getLogger("httpx").setLevel(logging.WARNING)  # Do not log signed URLs.
-        with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        with httpx.Client(timeout=30) as client, ThreadPoolExecutor(max_workers=self.concurrency) as pool:
             self.drain(client, pool)
 
     def drain(self, client, pool):

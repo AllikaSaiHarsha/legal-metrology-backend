@@ -27,12 +27,15 @@ def prepare_image(contents):
             if image.width * image.height > MAX_PIXELS:
                 raise HTTPException(413, "The image exceeds the pixel limit")
             orientation = image.getexif().get(274, 1)
+            if orientation == 1:
+                image.load()
+                return contents, FORMATS[kind], image.width, image.height
             ready = ImageOps.exif_transpose(image)
             ready.load()
-            if orientation == 1:
-                return contents, FORMATS[kind], ready.width, ready.height
             buffer = BytesIO()
-            (ready.convert("RGB") if kind == "JPEG" else ready).save(buffer, format=kind)
+            if kind == "JPEG" and ready.mode != "RGB":
+                ready = ready.convert("RGB")
+            ready.save(buffer, format=kind)
             return buffer.getvalue(), FORMATS[kind], ready.width, ready.height
     except (UnidentifiedImageError, OSError, ValueError) as error:
         raise HTTPException(415, "The photo could not be decoded") from error
