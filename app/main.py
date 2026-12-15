@@ -1,7 +1,12 @@
 import os
 import uuid
 import logging
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, Header, HTTPException, Response
+from starlette.concurrency import run_in_threadpool
+
+from app.api.v1.endpoints.analyze import authorize
+from app.worker import Worker
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
@@ -12,14 +17,39 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    worker = Worker(embedded=True) if os.getenv("ROUNDS_EMBEDDED_WORKER") == "1" else None
+    app.state.worker = worker
+    if worker:
+        worker.thread.start()
+    try:
+        yield
+    finally:
+        if worker:
+            worker.stop()
+            await run_in_threadpool(worker.thread.join, 5)
+        app.state.worker = None
+
+
 def create_application() -> FastAPI:
     app = FastAPI(
+        lifespan=lifespan,
         title=settings.PROJECT_NAME,
         version=settings.VERSION,
         description="Multimodal AI vision inspection microservice for Indian Legal Metrology (Rule 6) packaging compliance.",
         docs_url="/docs",
         redoc_url="/redoc"
     )
+
+    @app.post(f"{settings.API_V1_PREFIX}/jobs/wake", status_code=204, include_in_schema=False)
+    async def wake_worker(x_rounds_service: str | None = Header(None)):
+        authorize(x_rounds_service)
+        worker = getattr(app.state, "worker", None)
+        if not worker or worker.stopping.is_set() or not worker.thread.is_alive():
+            raise HTTPException(503, "Embedded worker unavailable")
+        worker.wake.set()
+        return Response(status_code=204)
 
     # CORS Middleware
     app.add_middleware(
