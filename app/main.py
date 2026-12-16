@@ -7,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.endpoints.analyze import authorize
 from app.worker import Worker
+from app.api.v1.endpoints.jobs import validate_storage
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_api_keys, settings, web_origin
@@ -14,6 +15,8 @@ from app.api.v1.router import api_router
 from app.schemas.compliance import RootResponse
 
 logging.basicConfig(level=logging.INFO)
+# Never log temporary evidence URLs or model query strings.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 
@@ -23,9 +26,16 @@ def validate_production():
     token = os.getenv("ROUNDS_SERVICE_TOKEN", "")
     if len(token) < 32 or not token.isascii() or any(c.isspace() or c in "<>" for c in token):
         raise ValueError("Set a private shared service token")
-    web_origin()
-    if os.getenv("ROUNDS_EMBEDDED_WORKER") != "1" or os.getenv("ROUNDS_LEGACY_ANALYZE") != "0":
-        raise ValueError("Enable only the embedded authenticated analysis worker")
+    if os.getenv("ROUNDS_LEGACY_ANALYZE") != "0":
+        raise ValueError("Disable unauthenticated legacy analysis")
+    if os.getenv("ROUNDS_WORKER_MODE") == "vercel":
+        validate_storage()
+        if os.getenv("ROUNDS_EMBEDDED_WORKER") != "0":
+            raise ValueError("The queue consumer owns delivery on Vercel")
+    else:
+        web_origin()
+        if os.getenv("ROUNDS_EMBEDDED_WORKER") != "1":
+            raise ValueError("Enable the embedded worker")
     if not get_api_keys():
         raise ValueError("Set a Gemini key for private analysis")
 
