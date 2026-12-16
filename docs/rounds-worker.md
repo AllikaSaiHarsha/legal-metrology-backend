@@ -1,5 +1,15 @@
 # Rounds vision API and worker
 
+[Main guide](../README.md) · [Service API](api.md) · [Field definitions](assessment.md)
+
+| Profile | Job owner | Python process | Typical use |
+| --- | --- | --- | --- |
+| Vercel | Web queue consumer | Stateless request handlers | Current hosted workspace |
+| Embedded | Python worker woken by the web server | Single Uvicorn process | Local development and combined Render fallback |
+| Standalone | Separate Python process | FastAPI plus `python -m app.worker` | Self-managed development installations |
+
+Only the embedded and standalone profiles claim work over the web service API. The hosted consumer leases rows directly through Prisma. In all profiles PostgreSQL is authoritative for receipts and job state.
+
 Install the requirements in an isolated environment. Configure Gemini, the web origin and the service token shared with Next.js. The web API leases jobs in PostgreSQL and supplies short-lived evidence URLs. The worker needs no database or storage credentials.
 
 ## Vercel queue processing
@@ -21,6 +31,24 @@ Run `python -m pytest -q` and `python -m flake8 app tests --select=E9,F63,F7,F82
 
 To revert the migration, restore the previous web deployment that forwarded API calls to Render. Allow in-flight jobs to settle first. Keep Supabase data and evidence intact. The embedded worker instructions below apply to the original deployment profile.
 
+### Delivery and recovery on Vercel
+
+1. The [publisher](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/main/src/lib/rounds/enqueue.ts) sends a job ID after commit. If dispatch fails, the receipt remains durable.
+2. The [queue callback](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/main/src/app/api/queues/analysis/route.ts) scopes its claim to that job. A duplicate delivery of a finished job performs no analysis. The lease lasts six minutes.
+3. The consumer processes two photos at a time and reserves time to commit inside its 300-second limit. It merges new panel results with previous successes. The assessment service applies the latest decisions.
+4. Recoverable failures retry the affected panel IDs with backoff up to four job attempts. A delivery can also be deferred while another lease is active. Queue delivery count and model attempts are different.
+5. If publishing failed or a lease expired, opening an overdue inspection requests recovery. Inspect the job, assessment state and retry time before starting a second inspection.
+
+### Operational checks
+
+| Symptom | First check |
+| --- | --- |
+| Health succeeds, jobs never start | Confirm the production queue trigger, web mode, job ID and receipt. |
+| Panel endpoint returns 401 | Compare server configuration in both projects without printing the shared value. |
+| Evidence download fails | Check project reference, private bucket, signed URL age and panel ID. Renew access through the worker. |
+| A review fails while a photo is readable | Check the assessment route and revision. Repeating image inference is unnecessary. |
+| A worker disappears during analysis | Wait for lease recovery. Recheck the same inspection and confirm one receipt. |
+
 ## Private worker service
 
 Use the root Dockerfile, one instance, one Uvicorn process and a **private** port (7860 by default). Use `GET /api/v1/health` for a probe. This endpoint does not query the database. Give the vision service these runtime variables.
@@ -36,7 +64,7 @@ GEMINI_API_KEY=<private key>
 
 Set `ROUNDS_VISION_ORIGIN=http://vision:7860` and `ROUNDS_WORKER_WAKE=1` on the paired web branch. For local use, replace the internal addresses with loopback URLs and start `python -m uvicorn app.main:app --port 8000`. Run only the embedded worker in this mode. Stop any old two-second pollers, including local processes pointing to the same web API.
 
-## Timing and delivery
+## Timing and delivery for Python workers
 
 The worker checks once at startup. After each durable commit, manual retry or committed replacement, Next.js sends an empty `POST /api/v1/jobs/wake` authenticated by `X-Rounds-Service`. A 204 means the process accepted a wake signal. Only the upload receipt confirms persistence. Signals coalesce, and the worker drains every available job. A delayed retry or active lease sets the next check based on the server clock. An empty queue sleeps until a signal or the recovery timer. On shutdown, an unfinished lease remains recoverable.
 
@@ -52,15 +80,17 @@ The single-panel endpoint retains the documented route and response fields. Lega
 
 Run `python -m pytest -q` and `python -m flake8 app tests --jobs 1 --select=E9,F63,F7,F82`. Model-independent tests use synthetic detections.
 
-## Production configuration
+## Alternative private container configuration
 
-Use [northflank-vision.env.example](../northflank-vision.env.example) for the private service named `vision` and the paired [production guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/main/docs/northflank-production.md). Set secrets only in Northflank. With `ROUNDS_ENV=production` startup rejects a missing Gemini key, a short token, a different web origin, anonymous analysis or a disabled worker. Key presence does not confirm model access or available quota. Keep one process, one replica and private port 7860.
+Use [the environment example](../.env.example) and the embedded settings above for the private service named `vision` and the paired [production guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/main/docs/northflank-production.md). Set secrets only in Northflank. With `ROUNDS_ENV=production` startup rejects a missing Gemini key, a short token, a different web origin, anonymous analysis or a disabled worker. Key presence does not confirm model access or available quota. Keep one process, one replica and private port 7860.
 
-## Private Oracle deployment
+## Optional private Oracle deployment
 
 Use the same container with `HOST` and `PORT` as needed. The web container receives `ROUNDS_VISION_ORIGIN`. The vision container receives the reverse `ROUNDS_WEB_ORIGIN`. Both are private origins without an API path. Use Docker DNS service names or internal names. The public HTTPS gateway forwards officer requests to web and never publishes the worker API. The worker sends the shared token only on queue requests. Never publish the worker port on the public internet. The app connects only to the authenticated web origin and short-lived signed uploads.
 
 ## Render Free with the web process
+
+The retained combined service and the earlier vision-only backend both use manual deploys. The image pins an earlier backend revision. Updating this repository alone does not rebuild the combined image. See the [rollback procedure](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/main/docs/operations.md#rollback) before changing traffic.
 
 The web repository's Render image pins this worker and starts Uvicorn on loopback only.
 With `ROUNDS_SINGLE_CONTAINER=1` and production checks enabled, the worker accepts
