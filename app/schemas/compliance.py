@@ -26,7 +26,11 @@ class ComplianceAnalysisResponse(BaseModel):
     original_height: int = Field(default=1000)
     real_width: int = Field(default=1000)
     real_height: int = Field(default=1000)
-    image_url: str = Field(..., description="Static accessible URL for uploaded image")
+    image_url: str = Field(..., description="Legacy URL field; new evidence uses authenticated inspection links")
+    coordinate_scale: int = 1000
+    panel: dict = Field(default_factory=dict)
+    assessment: dict = Field(default_factory=dict)
+    request_id: str = ""
 
 
 class HealthResponse(BaseModel):
