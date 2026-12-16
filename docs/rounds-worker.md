@@ -2,6 +2,25 @@
 
 Install the requirements in an isolated environment. Configure Gemini, the web origin and the service token shared with Next.js. The web API leases jobs in PostgreSQL and supplies short-lived evidence URLs. The worker needs no database or storage credentials.
 
+## Vercel queue processing
+
+Deploy this repository at its root with Python 3.12 and the checked-in FastAPI configuration. The web project is the only public URL that the Android app needs. FastAPI's machine endpoints require the server token. Preserve the separate Render deployment and configuration when migrating.
+
+Configure these production environment variables in the vision project.
+
+- Set `ROUNDS_ENV=production`, `ROUNDS_WORKER_MODE=vercel`, `ROUNDS_EMBEDDED_WORKER=0` and `ROUNDS_LEGACY_ANALYZE=0`.
+- Set `SUPABASE_PROJECT_REF` and `S3_BUCKET` to the same project and private bucket as Next.js. The vision project needs neither a database connection nor storage keys.
+- Use a random private `ROUNDS_SERVICE_TOKEN` with at least 32 characters shared with the Vercel web server. Keep the previous Render token separate.
+- Set `GEMINI_API_KEY` or `GEMINI_API_KEYS` server-side only. For a free test workspace, confirm billing is disabled for that project. Send only sample packages approved for processing by the model.
+
+Set the web project's `ROUNDS_VISION_ORIGIN` to this stable HTTPS deployment origin. Check `GET /api/v1/health` for status and key count, then verify a real test inspection through the web API. Do not rely on health alone to confirm inference.
+
+The Next.js Vercel Queue consumer leases the job in PostgreSQL, sends the inspection ID, panel ID and a short-lived URL to `POST /api/v1/jobs/panel`, then calls `POST /api/v1/assessment`. The panel endpoint accepts only the signed HTTPS object path for that panel in the configured Supabase bucket. It disables redirects and reuses the existing image validation and Gemini pipeline. The consumer persists the assessment and handles retries. This profile has no continuous worker thread. Review saves invoke assessment without another Gemini request.
+
+Run `python -m pytest -q` and `python -m flake8 app tests --select=E9,F63,F7,F82`. The Vercel tests check startup settings, server authorization and evidence location. A live smoke test should also reopen the photo, correct a reading and verify the saved report revision.
+
+To revert the migration, restore the previous web deployment that forwarded API calls to Render. Allow in-flight jobs to settle first. Keep Supabase data and evidence intact. The embedded worker instructions below apply to the original deployment profile.
+
 ## Private worker service
 
 Use the root Dockerfile, one instance, one Uvicorn process and a **private** port (7860 by default). Use `GET /api/v1/health` for a probe. This endpoint does not query the database. Give the vision service these runtime variables.
