@@ -44,7 +44,7 @@ The default one-hour sweep means 24 scheduled checks per idle day plus startup. 
 
 For an existing standalone installation, leave `ROUNDS_EMBEDDED_WORKER=0`, set `ROUNDS_WORKER_WAKE=0` on web and run `python -m app.worker` separately. With no inbound signal, idle delays double from two seconds up to the configured sweep. Set a shorter ceiling if that delay is unacceptable, or use the embedded mode for immediate scans. Transport failures back off exponentially in both modes. A 401 indicates a token mismatch and a 503 from the wake route indicates no active embedded worker.
 
-See the paired [web setup guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/codex/rounds-redesign/docs/northflank.md) for PostgreSQL, private storage, first login and rollback.
+See the paired [web setup guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/main/docs/northflank.md) for PostgreSQL, private storage, first login and rollback.
 
 Use `ROUNDS_MAX_IMAGE_BYTES` and `ROUNDS_MAX_IMAGE_PIXELS` to adjust evidence limits. JPEG, PNG and WebP are decoded and validated before model inference. Orientation is normalized for inference. Assessments retain raw text, source panels, model information, box coordinates and unresolved readings. In the legacy response, original_width and original_height identify the historical normalized canvas. Use real_width and real_height for source dimensions.
 
@@ -54,7 +54,7 @@ Run `python -m pytest -q` and `python -m flake8 app tests --jobs 1 --select=E9,F
 
 ## Production configuration
 
-Use [northflank-vision.env.example](../northflank-vision.env.example) for the private service named `vision` and the paired [production guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/codex/rounds-redesign/docs/northflank-production.md). Set secrets only in Northflank. With `ROUNDS_ENV=production` startup rejects a missing Gemini key, a short token, a different web origin, anonymous analysis or a disabled worker. Key presence does not confirm model access or available quota. Keep one process, one replica and private port 7860.
+Use [northflank-vision.env.example](../northflank-vision.env.example) for the private service named `vision` and the paired [production guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/main/docs/northflank-production.md). Set secrets only in Northflank. With `ROUNDS_ENV=production` startup rejects a missing Gemini key, a short token, a different web origin, anonymous analysis or a disabled worker. Key presence does not confirm model access or available quota. Keep one process, one replica and private port 7860.
 
 ## Private Oracle deployment
 
@@ -66,7 +66,7 @@ The web repository's Render image pins this worker and starts Uvicorn on loopbac
 With `ROUNDS_SINGLE_CONTAINER=1` and production checks enabled, the worker accepts
 only an HTTP web origin on 127.0.0.1 with an explicit port and processes one panel at
 a time. The regular two-service configuration continues to use private DNS.
-Use the [web setup guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/codex/rounds-redesign/docs/render-supabase.md).
+Use the [web setup guide](https://github.com/AllikaSaiHarsha/legal-metrology-web/blob/main/docs/render-supabase.md).
 The free instance can sleep. New requests restart the process and the startup
 queue check resumes pending work or waits for orphaned leases to expire.
 No keep-alive service or separate paid worker is required.
